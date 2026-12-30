@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kingdom Survival: Rise of the Lost King</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08111b;color:#fff;font-family:system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;padding:12px;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 2px 4px #000}
+.panel{background:#081522cc;border:1px solid #d9b86c88;border-radius:12px;padding:9px 12px;max-width:min(440px,90vw);backdrop-filter:blur(5px)}
+h1{font-size:clamp(16px,4vw,23px);margin:0 0 4px;color:#f6d98d;letter-spacing:.04em}
+#quest{font-size:13px;line-height:1.35}#status{font-size:12px;color:#c9e7d1;margin-top:4px}
+#bottom{display:flex;justify-content:space-between;align-items:end;gap:10px}
+#help{font-size:11px;color:#d8e2e9;max-width:52vw}
+#controls{pointer-events:auto;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:5px}
+.ctrl,.action{border:1px solid #f0d28a99;background:#14283bdc;color:#fff;border-radius:12px;font-size:20px;touch-action:none}
+.ctrl:active,.action:active{background:#926d31}
+#actions{pointer-events:auto;display:flex;flex-direction:column;gap:7px}
+.action{font-size:13px;font-weight:700;padding:12px 14px;min-width:76px}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#07111dcc,#07111d99);padding:20px}
+#card{max-width:500px;text-align:center;background:#0b1a29ed;border:1px solid #e6c779;border-radius:20px;padding:25px;box-shadow:0 15px 60px #0009}
+#card h2{color:#f6d98d;font-size:clamp(23px,6vw,36px);margin:0 0 8px}
+#card p{line-height:1.5;color:#d9e5ec}
+#start{background:linear-gradient(#e6c779,#a77a31);border:0;border-radius:12px;padding:14px 25px;font-size:16px;font-weight:800;color:#17120a}
+#toast{position:fixed;top:22%;left:50%;transform:translateX(-50%);background:#081522e8;border:1px solid #f0d28a;border-radius:12px;padding:10px 15px;display:none;pointer-events:none;text-align:center}
+@media(min-width:800px){#controls{opacity:.7}.panel{padding:12px 16px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div class="panel">
+    <h1>👑 KINGDOM SURVIVAL</h1>
+    <div id="quest">MISSION 1: Find the three lost royal crystals (0/3).</div>
+    <div id="status">Health: 100 · Crystals: 0 · The kingdom awaits its king.</div>
+  </div>
+  <div id="bottom">
+    <div id="help" class="panel">Explore the valley. Collect glowing crystals. Avoid the shadow guards. Desktop: WASD / arrow keys + Space. Mobile: use the arrows and buttons.</div>
+    <div id="controls">
+      <div></div><button class="ctrl" data-key="up">▲</button><div></div>
+      <button class="ctrl" data-key="left">◀</button><button class="ctrl" data-key="down">▼</button><button class="ctrl" data-key="right">▶</button>
+    </div>
+    <div id="actions"><button class="action" id="attack">⚔ ATTACK</button><button class="action" id="jump">JUMP</button></div>
+  </div>
+</div>
+<div id="toast"></div>
+<div id="overlay"><div id="card">
+  <h2>RISE OF THE LOST KING</h2>
+  <p>A fallen kingdom. Three royal crystals. One hero.<br>Explore the valley, gather the crystals and reclaim the throne.</p>
+  <p><b>Mission:</b> Collect all 3 glowing crystals. Shadow guards patrol the ruins.</p>
+  <button id="start">ENTER THE KINGDOM</button>
+  <p style="font-size:11px;color:#9fb0bd">Prototype 1 · Best experienced in landscape mode</p>
+</div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const root=document.getElementById('game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc4d4);
+scene.fog=new THREE.Fog(0x9bc4d4,35,105);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,220);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdaf1ff,0x52613a,2));
+const sun=new THREE.DirectionalLight(0xffe3ae,2.1);sun.position.set(-25,40,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,rough=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const grass=mat(0x527d45),darkGrass=mat(0x345c3d),stone=mat(0x777d80),stone2=mat(0x555f69),wood=mat(0x68442b),gold=mat(0xe6bd54,.45),water= new THREE.MeshStandardMaterial({color:0x3a9fba,roughness:.25,metalness:.15}),leaf=mat(0x28583c),leaf2=mat(0x477b43);
+function box(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+function sphere(r,m,x,y,z){const o=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),m);o.position.set(x,y,z);o.castShadow=true;scene.add(o);return o}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180),grass);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+// rolling-looking hills
+for(let i=0;i<24;i++){let x=(Math.random()-.5)*145,z=(Math.random()-.5)*145;if(Math.abs(x)<17&&Math.abs(z)<17)continue;let h=5+Math.random()*13;let hill=sphere(h, i%2?darkGrass:grass,x,-h*.55,z);hill.scale.set(1.6,.75,1.25)}
+// river
+const river=new THREE.Mesh(new THREE.PlaneGeometry(9,145),water);river.rotation.x=-Math.PI/2;river.rotation.z=-.35;river.position.set(23,.035,0);scene.add(river);
+// castle at north
+for(let x of [-7,7])for(let z of [-30,-18]){box(4,12,4,stone,x,6,z);const roof=new THREE.Mesh(new THREE.ConeGeometry(3.3,5,4),mat(0x344c69));roof.position.set(x,14.5,z);roof.rotation.y=Math.PI/4;scene.add(roof)}
+box(19,9,5,stone2,0,4.5,-24);box(8,13,5,stone,0,6.5,-28);box(10,1,10,wood,0,.5,-17);
+for(let i=-2;i<=2;i++){box(1.2,1.2,1.2,gold,i*3,9.7,-21)}
+// gate
+box(4,6,.7,wood,0,3,-20);box(5,.7,1, gold,0,6.4,-20);
+// village huts
+function hut(x,z){box(6,3.5,5,wood,x,1.75,z);let roof=new THREE.Mesh(new THREE.ConeGeometry(4.7,3.2,4),mat(0x8c4934));roof.position.set(x,5,z);roof.rotation.y=Math.PI/4;scene.add(roof);box(1.2,2,.2,stone2,x,1,z-2.55)}
+hut(-18,5);hut(-27,12);hut(1,12);hut(-15,19);
+// trees
+function tree(x,z){let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.35,.55,3,8),wood);trunk.position.set(x,1.5,z);trunk.castShadow=true;scene.add(trunk);let crown=sphere(2.2,Math.random()>.5?leaf:leaf2,x,4,z);crown.scale.set(1,1.15,1)}
+for(let i=0;i<85;i++){let x=(Math.random()-.5)*125,z=(Math.random()-.5)*125;if(Math.abs(x)<12&&Math.abs(z)<15)continue;if(Math.abs(x-23)<7)continue;tree(x,z)}
+// ruins and rocks
+for(let i=0;i<12;i++){let x=30+Math.random()*25,z=-35+Math.random()*65;box(2+Math.random()*2,2+Math.random()*5,2,stone2,x,2,z)}
+// hero
+const hero=new THREE.Group();scene.add(hero);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.65,1.15,4,8),mat(0x315b91));body.position.y=1.45;body.castShadow=true;hero.add(body);
+const head=sphere(.48,mat(0xd9a77e),0,2.55,0);hero.add(head);
+const cape=box(.9,1.5,.18,mat(0x8c2632),0,1.55,.48);hero.add(cape);
+const crown=new THREE.Mesh(new THREE.ConeGeometry(.42,.55,5),gold);crown.position.y=3.08;crown.rotation.y=.3;hero.add(crown);
+const sword=box(.13,1.55,.16,gold,.8,1.5,0);sword.rotation.z=-.25;hero.add(sword);
+hero.position.set(0,0,7);
+// crystals
+const crystalMat=new THREE.MeshStandardMaterial({color:0x55efff,emissive:0x087caa,emissiveIntensity:1.8,metalness:.3,roughness:.2});
+const crystals=[];[[ -22,1.2,-8],[31,1.2,13],[4,1.2,-43]].forEach(([x,y,z])=>{let c=new THREE.Mesh(new THREE.OctahedronGeometry(1.15),crystalMat);c.position.set(x,y,z);c.castShadow=true;scene.add(c);crystals.push(c);let glow=new THREE.PointLight(0x45dfff,1.5,9);glow.position.set(x,y,z);scene.add(glow)});
+ // shadow guards
+const guards=[];
+for(let i=0;i<4;i++){let g=new THREE.Group();scene.add(g);let b=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1,4,7),mat(0x252b3c));b.position.y=1.25;g.add(b);let eye1=sphere(.09,mat(0xff544b),-.18,2, -.42),eye2=sphere(.09,mat(0xff544b),.18,2,-.42);g.add(eye1,eye2);g.position.set(-32+i*19,0,-8+(i%2)*23);guards.push({obj:g,home:g.position.clone(),phase:i*1.7})}
+const keys={};let started=false,health=100,collected=0,attackCooldown=0,jumpV=0,grounded=true,invuln=0;
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display='none',1900)}
+function updateHUD(){document.getElementById('quest').textContent=collected<3?`MISSION 1: Find the three lost royal crystals (${collected}/3).`:'MISSION COMPLETE: The royal seal is restored!';document.getElementById('status').textContent=`Health: ${health} · Crystals: ${collected}/3 · ${collected===3?'Return to the Royal Castle!':'The kingdom awaits its king.'}`}
+function moveKey(k,on){keys[k]=on}
+document.querySelectorAll('.ctrl').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();moveKey(k,true)});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>moveKey(k,false)))});
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['w','arrowup'].includes(k))keys.up=true;if(['s','arrowdown'].includes(k))keys.down=true;if(['a','arrowleft'].includes(k))keys.left=true;if(['d','arrowright'].includes(k))keys.right=true;if(k===' '){e.preventDefault();jump()}if(k==='f')attack()});
+addEventListener('keyup',e=>{let k=e.key.toLowerCase();if(['w','arrowup'].includes(k))keys.up=false;if(['s','arrowdown'].includes(k))keys.down=false;if(['a','arrowleft'].includes(k))keys.left=false;if(['d','arrowright'].includes(k))keys.right=false});
+function jump(){if(grounded&&started){jumpV=8;grounded=false}}
+function attack(){if(!started||attackCooldown>0)return;attackCooldown=.55;hero.rotation.y+=0;let hit=0;guards.forEach(g=>{if(g.obj.position.distanceTo(hero.position)<4){g.obj.position.x+= (g.obj.position.x-hero.position.x)*1.5;g.obj.position.z+=(g.obj.position.z-hero.position.z)*1.5;hit++}});toast(hit?'⚔ You pushed back a shadow guard!':'⚔ Sword strike!');}
+document.getElementById('attack').onclick=attack;document.getElementById('jump').onclick=jump;
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('overlay').style.display='none';toast('Find the three glowing royal crystals!')};
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+crystals.forEach((c,i)=>{c.rotation.y+=dt*1.2;c.position.y=1.35+Math.sin(t*2+i)*.22});
+if(started){
+ let dx=(keys.right?1:0)-(keys.left?1:0),dz=(keys.down?1:0)-(keys.up?1:0);let len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;
+ hero.position.x+=dx*dt*9;hero.position.z+=dz*dt*9;if(dx||dz)hero.rotation.y=Math.atan2(dx,dz);
+ if(!grounded){hero.position.y+=jumpV*dt;jumpV-=20*dt;if(hero.position.y<=0){hero.position.y=0;jumpV=0;grounded=true}}
+ hero.position.x=THREE.MathUtils.clamp(hero.position.x,-78,78);hero.position.z=THREE.MathUtils.clamp(hero.position.z,-78,78);
+ attackCooldown=Math.max(0,attackCooldown-dt);invuln=Math.max(0,invuln-dt);
+ crystals.forEach((c,i)=>{if(c.visible&&hero.position.distanceTo(c.position)<2.5){c.visible=false;collected++;updateHUD();toast('✨ Royal crystal collected!');if(collected===3)toast('All crystals found! Return to the castle at the north.')}});
+ guards.forEach(g=>{let p=g.obj.position;let d=p.distanceTo(hero.position);if(d<15){let v=hero.position.clone().sub(p).normalize();p.addScaledVector(v,dt*2.2);g.obj.lookAt(hero.position.x,1,hero.position.z);if(d<1.7&&invuln<=0){health=Math.max(0,health-8);invuln=.9;updateHUD();toast('A shadow guard struck you!');if(health===0){started=false;document.getElementById('overlay').style.display='flex';document.querySelector('#card h2').textContent='THE KINGDOM NEEDS YOU';document.querySelector('#card p').innerHTML='Your journey is not over. Enter the kingdom and try again.';document.getElementById('start').textContent='TRY AGAIN';health=100;collected=0;crystals.forEach(c=>c.visible=true);updateHUD()}}}else{p.x=g.home.x+Math.sin(t*.45+g.phase)*4;p.z=g.home.z+Math.cos(t*.4+g.phase)*4}});
+ if(collected===3&&hero.position.distanceTo(new THREE.Vector3(0,0,-20))<7){started=false;document.getElementById('overlay').style.display='flex';document.querySelector('#card h2').textContent='👑 THE KING HAS RETURNED';document.querySelector('#card p').innerHTML='You restored the royal seal and reclaimed the lost kingdom!<br><b>Victory!</b>';document.getElementById('start').textContent='PLAY AGAIN';document.getElementById('start').onclick=()=>location.reload()}
+}
+let target=new THREE.Vector3(hero.position.x,2,hero.position.z);let offset=new THREE.Vector3(0,8,13).applyAxisAngle(new THREE.Vector3(0,1,0),hero.rotation.y*.25);camera.position.lerp(target.clone().add(offset),.09);camera.lookAt(target);
+renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
